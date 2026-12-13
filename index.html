@@ -142,6 +142,9 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
 .eqbody{background:var(--card);border:1px solid var(--accent);border-top:0;border-radius:0 0 10px 10px;padding:12px;display:flex;flex-direction:column;gap:10px;margin-top:-6px}
 .eqbody .eqgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .eqbody .eqgrid>.full{grid-column:1/-1}
+.blk{font-weight:800;font-size:13px;color:var(--mute);margin-top:2px}
+.movetot{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
+.movetot b{font-weight:800;font-variant-numeric:tabular-nums}
 .foldwrap{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px}
 .foldwrap>summary{cursor:pointer;list-style:none;min-height:44px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--mute)}
 .foldwrap>summary::-webkit-details-marker{display:none}
@@ -313,6 +316,13 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
     <section id="warehouseEquipmentSection" aria-label="معدات المخزن">
       <h2>المعدات العاملة بالمخزن</h2>
       <div id="periodicEquipment" class="periodic-grid"></div>
+    </section>
+    <section id="pMovesSec" aria-label="دخول وخروج">
+      <h2>دخول وخروج <small>حركات المعدات في هذا التحديث</small></h2>
+      <p class="hint">سجّل أي معدة دخلت أو خرجت في التحديث ده. سطر التغيير بيتحسب لوحده من الحركات، مش بتكتبه.</p>
+      <div id="pMoves" style="display:flex;flex-direction:column;gap:10px"></div>
+      <button type="button" id="pAddMove">+ إضافة حركة</button>
+      <div id="pMoveTotals" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>
     </section>
     <section aria-label="عدد النقلات">
       <h2>عدد النقلات <small>يضاف على نقلات التحديثات السابقة</small></h2>
@@ -800,23 +810,122 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
   function xEqHasData(o){if(o==null)return false;if(typeof o==='string')return !!o.trim();if(typeof o==='number')return o!==0;if(typeof o==='boolean')return false;
     if(Array.isArray(o))return o.some(xEqHasData);return Object.keys(o).some(function(k){return k!=='craneType'&&k!=='kind'&&xEqHasData(o[k]);});}
   function xEqModeText(cargoes){var a=[];(cargoes||[]).forEach(function(c){if(!c)return;var t=(c.place==='مباشر'?'مباشر':(c.place||'مخازن'))+' — '+(c.pack||'صب');if(a.indexOf(t)<0)a.push(t);});return a.join(' / ');}
+  /* ===== v19: حركات دخول وخروج + أوناش ببلوكين ===== */
+  var P_MOVE_TYPES=[['cranes','أوناش'],['excavators','حفارات'],['forklifts','كلاركات'],['trucks','قلابات'],['loaders','لوادر'],['hoppers','هوابر'],['handlers','هاندلر'],['tampers','تامبر'],['drums','درام'],['belts','سيور'],['cranesMobile','رافعات'],['kalmar','كالمر'],['tagMaster','تاج ماستر'],['generators','مولد']];
+  function xTypeLabel(k){var r=P_MOVE_TYPES.filter(function(x){return x[0]===k;})[0];return r?r[1]:(k||'');}
+  function xCraneShipHas(z){z=z||{};return !!(String(z.craneCount||'').trim()||String(z.crewContractor||'').trim()||['cablemen','hookmen','operators','signal'].some(function(k){return num(z.crew&&z.crew[k])>0;}));}
+  function xCraneLandList(z){return xLandCranes(z||{}).filter(function(c){return c&&(String(c.code||'').trim()||String(c.name||'').trim()||String(c.from||'').trim()||String(c.to||'').trim());});}
+  function xCraneLandHas(z){return xCraneLandList(z||{}).length>0;}
+  function xShipPart(z){
+    if(!xCraneShipHas(z))return '';
+    var o=['أوناش مركب'];
+    if(String(z.craneCount||'').trim())o.push('العدد '+z.craneCount);
+    if(String(z.crewContractor||'').trim())o.push('المقاول '+z.crewContractor);
+    var c=z.crew||{};
+    if(['cablemen','hookmen','operators','signal'].some(function(k){return num(c[k])>0;}))o.push('الطاقم: كبلجية '+(c.cablemen||0)+'، هكاكين '+(c.hookmen||0)+'، وناشين '+(c.operators||0)+'، عصفورة '+(c.signal||0));
+    return o.join(' — ');
+  }
+  function xLandPart(c,i){
+    var o=['ونش بري '+(i+1)];
+    if(String(c.name||'').trim())o.push((c.kind==='company'?'شركة ':'مقاول ')+String(c.name).trim());
+    if(String(c.code||'').trim())o.push('كود '+(c.code||'—'));
+    if(String(c.from||'').trim()||String(c.to||'').trim())o.push('من '+(c.from||'—')+' إلى '+(c.to||'—'));
+    return o.join(' — ');
+  }
+  function xEqCountOf(equipment,key){
+    var z=(equipment&&equipment[key])||{};
+    if(key==='cranes'){
+      if(z.craneType==='warehouse'){var wc=0;(z.contractors||[]).forEach(function(c){wc+=num(c&&c.count);});return wc;}
+      return num(z.craneCount)+xCraneLandList(z).length;
+    }
+    var t=0;(z.contractors||[]).forEach(function(c){t+=num(c&&c.count);});return t;
+  }
+  function xMoveSigned(m){if(!m)return 0;return m.dir==='in'?num(m.count):-num(m.count);}
+  function xBaseCounts(d){
+    var o={};P_MOVE_TYPES.forEach(function(t){o[t[0]]=xEqCountOf(d&&d.equipment,t[0]);});return o;
+  }
+  /* التغيير لكل نوع معدة: الأساس عند أول تحديث في الوردية + الحركات المسجلة */
+  function xMovesTotals(u){
+    var d=pData(),base=(d&&d.baseCounts)||null;
+    var updates=(d&&d.updates)||[];
+    var upto={};
+    if(u&&u.uid){var hit=false;updates.forEach(function(x){if(x.uid===u.uid)hit=true;if(hit)return;upto[x.uid||x.number]=1;});}
+    var res={};
+    function bump(key,delta){var o=res[key]||(res[key]={key:key,label:xTypeLabel(key),before:null,after:null,delta:0});o.delta+=delta;}
+    updates.forEach(function(x){
+      if(x.v!==2)return;
+      var mine=(u&&u.uid)?(x.uid===u.uid):false;
+      if(mine)return;
+      if(u&&u.uid&&upto[x.uid||x.number]!==1)return;
+      (x.moves||[]).forEach(function(m){if(m&&m.key)bump(m.key,xMoveSigned(m));});
+    });
+    var draft=(u&&u.v===2)?(u.moves||[]):((d&&d.moves)||[]);
+    draft.forEach(function(m){if(m&&m.key)bump(m.key,xMoveSigned(m));});
+    Object.keys(res).forEach(function(k){
+      var o=res[k];var b=base?num(base[k]):null;
+      o.before=b;o.after=b===null?null:b+o.delta;
+    });
+    return res;
+  }
+  function xMoveLine(m){
+    if(!m)return '';
+    var dir=m.dir==='in'?'دخول':'خروج';
+    var t=dir+': عدد '+num(m.count)+' '+xTypeLabel(m.key);
+    if(String(m.contractor||'').trim())t+=' — '+String(m.contractor).trim();
+    if(String(m.plates||'').trim())t+=' — أرقام: '+String(m.plates).trim();
+    if(String(m.time||'').trim())t+=' — الساعة '+String(m.time).trim();
+    return t;
+  }
+  function xChangeLine(o){
+    if(!o)return '';
+    var d=o.delta;
+    var sign=d>0?'+'+fmt(d):(d<0?fmt(d):'0');
+    if(o.before===null||o.after===null)return o.label+': '+sign;
+    return o.label+': من '+fmt(o.before)+' إلى '+fmt(o.after)+' ('+sign+')';
+  }
+  function xPeriodicChangeInfo(u){
+    var d=pData(),updates=(d&&d.updates)||[];
+    var moves=(u&&Array.isArray(u.moves))?u.moves:[];
+    var tot=xMovesTotals(u);
+    var changes=Object.keys(tot).map(function(k){return tot[k];}).filter(function(o){return o.delta!==0;});
+    changes.sort(function(a,b){return Math.abs(b.delta)-Math.abs(a.delta);});
+    var baseLabor=(d&&d.baseLabor)||null;
+    var laborNow={contractor:(st.laborContractor||''),count:(st.laborCount||'')};
+    var labor=null;
+    if(baseLabor&&(String(baseLabor.contractor||'').trim()||String(baseLabor.count||'').trim())){
+      var b=num(baseLabor.count),n=num(laborNow.count);
+      if(b!==n||String(baseLabor.contractor||'')!==String(laborNow.contractor||''))labor={before:b,after:n,delta:n-b,from:baseLabor.contractor||'',to:laborNow.contractor||''};
+    }
+    var prev=(function(){var out=null;for(var i=0;i<updates.length;i++){if(u&&updates[i].uid===u.uid)break;out=updates[i];}return out;})();
+    var prevStops=(prev&&Array.isArray(prev.stops))?prev.stops:[];
+    var sig=function(s){return [s&&s.equip,s&&s.no,s&&s.reason,s&&s.from,s&&s.to].join('|');};
+    var seen={};prevStops.forEach(function(s){seen[sig(s)]=1;});
+    var newStops=((u&&u.stops)||[]).filter(function(s){return !seen[sig(s)];});
+    var unchanged=[];P_MOVE_TYPES.forEach(function(t){if(!tot[t[0]])return;});
+    var touched={};changes.forEach(function(c){touched[c.key]=1;});
+    P_MOVE_TYPES.forEach(function(t){if(!touched[t[0]]&&xEqCountOf(d&&d.equipment,t[0])>0)unchanged.push(t[1]+': '+xEqCountOf(d&&d.equipment,t[0]));});
+    var tripsPrev=0;try{tripsPrev=xTripsPrev(u);}catch(e){}
+    return {moves:moves,changes:changes,labor:labor,newStops:newStops,unchanged:unchanged,
+      trips:num(u&&u.transferCount),tripsTotal:tripsPrev+num(u&&u.transferCount),
+      ton:(u&&u.ton)||{cur:st.cur,total:st.total},prevNumber:prev?prev.number:null,prevAt:prev?prev.savedAt:''};
+  }
   function xEqRowSum(def,obj){
     var parts=[];
     if(def[0]==='cranes'){
-      parts.push(obj.craneType==='land'?'أوناش بري':(obj.craneType==='warehouse'?'أوناش المخزن':'أوناش مركب'));
-      if(obj.craneType==='land'){var n=xLandCranes(obj).filter(function(c){return String(c.code||'').trim()||String(c.from||'').trim()||String(c.to||'').trim();}).length;if(n)parts.push(n+' ونش مسجل');}
-      else{if(String(obj.craneCount||'').trim())parts.push('العدد '+obj.craneCount);if(String(obj.crewContractor||'').trim())parts.push(String(obj.crewContractor).trim());}
+      if(obj.craneType==='warehouse')parts.push('أوناش المخزن');
+      else{var sp0=xShipPart(obj);if(sp0)parts.push(sp0);var lc0=xCraneLandList(obj);if(lc0.length)parts.push('بري: '+lc0.map(function(c){return String(c.code||c.name||'—').trim();}).join(' / '));}
     }
     var names=[],tot=0;
-    (obj.contractors||[]).forEach(function(c){if(!c)return;var nm=String(c.name||'').trim();if(nm)names.push(nm);tot+=num(c.count);});
+    if(!(def[0]==='cranes'&&obj.craneType!=='warehouse'))(obj.contractors||[]).forEach(function(c){if(!c)return;var nm=String(c.name||'').trim();if(nm)names.push(nm);tot+=num(c.count);});
     if(names.length)parts.push(names.join(' / '));
     if(tot)parts.push('العدد '+fmt(tot));
     return parts.join(' — ');
   }
   function xEqRowCount(def,obj){
     if(def[0]==='cranes'){
-      if(obj.craneType==='land'){var n=xLandCranes(obj).filter(function(c){return String(c.code||'').trim()||String(c.from||'').trim()||String(c.to||'').trim();}).length;return n?String(n):'';}
-      if(String(obj.craneCount||'').trim())return String(obj.craneCount);
+      if(obj.craneType==='warehouse'){var wc=0;(obj.contractors||[]).forEach(function(c){wc+=num(c&&c.count);});return wc?fmt(wc):'';}
+      var tc=num(obj.craneCount)+xCraneLandList(obj).length;
+      return tc?fmt(tc):'';
     }
     var tot=0;(obj.contractors||[]).forEach(function(c){tot+=num(c&&c.count);});
     return tot?fmt(tot):'';
@@ -827,6 +936,8 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
     eb.classList.add('eqtable');
     var xRel=wh?null:xEqRelevant(d.cargoes||(st&&st.cargoes)),xHidden=[];
     if(eb.__openKey===undefined)eb.__openKey=null;
+    eb.oninput=function(ev2){var t=ev2.target;var it=t&&t.closest?t.closest('.eqitem'):null;if(it&&it.__sync)it.__sync();};
+    eb.onchange=function(ev3){var t=ev3.target;var it=t&&t.closest?t.closest('.eqitem'):null;if(it&&it.__sync)it.__sync();};
     P_EQ.forEach(function(def){
       var key=def[0],obj=d.equipment[key]||(d.equipment[key]={count:'',codes:''});
       if(!Array.isArray(obj.contractors))obj.contractors=obj.contractor?[{name:obj.contractor,count:obj.count||'',codes:obj.codes||''}]:[];
@@ -840,49 +951,45 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
       var cnt=xEqRowCount(def,obj);if(cnt)row.appendChild(xEl('span','eqcount',cnt));
       var chev=xEl('span','eqchev','▾');row.appendChild(chev);
       var body=xEl('div','eqbody');body.hidden=true;
-      if(key==='cranes'){
-        var ctw=xEl('div','');ctw.style.cssText='display:flex;flex-direction:column;gap:4px';
-        var craneType=xEl('label','');craneType.appendChild(document.createTextNode('نوع الأوناش'));
-        if(wh){obj.craneType='warehouse';var fixedType=xEl('input');fixedType.type='text';fixedType.value='أوناش المخزن';fixedType.readOnly=true;craneType.appendChild(fixedType);}
-        else{
-          var craneSelect=xEl('select');[['ship','أوناش مركب'],['land','أوناش بري']].forEach(function(a){var op=xEl('option','',a[1]);op.value=a[0];craneSelect.appendChild(op);});
-          craneSelect.value=obj.craneType==='land'?'land':'ship';
-          craneSelect.addEventListener('change',function(){obj.craneType=craneSelect.value;pSave();xEqRender(eb,d,wh,pSave);});
-          craneType.appendChild(craneSelect);
-        }
-        ctw.appendChild(craneType);body.appendChild(ctw);
-      }
-      if(wh&&key==='cranes'){
+      if(wh&&key==='cranes'){obj.craneType='warehouse';
         var ccb=xEl('div','eqgrid');var cci=pField(ccb,'عدد الأوناش',obj.craneCount||'','text','اكتب عدد الأوناش العاملة',function(v){obj.craneCount=v;});cci.inputMode='numeric';body.appendChild(ccb);
       }
-      if(key==='cranes'&&!wh&&obj.craneType==='land'){
+      if(key==='cranes'&&!wh){
+        var hb1=xEl('div','blk','أوناش المركب');body.appendChild(hb1);
+        var shipBox=xEl('div','eqgrid');
+        var shipCount=pField(shipBox,'عدد أوناش المركب',obj.craneCount||'','number','اكتب عدد الأوناش',function(v){obj.craneCount=v;});shipCount.min='0';
+        pField(shipBox,'اسم المقاول',obj.crewContractor,'text','اسم مقاول أوناش المركب',function(v){obj.crewContractor=v;});
+        [['cablemen','كبلجية'],['hookmen','هكاكين'],['operators','وناشين'],['signal','عصفورة']].forEach(function(a){pField(shipBox,a[1],obj.crew[a[0]],'number','0',function(v){obj.crew[a[0]]=v;});});
+        body.appendChild(shipBox);
+        var hb2=xEl('div','blk','أوناش بري');body.appendChild(hb2);
         var landBox=xEl('div','eqgrid');
         var landList=xLandCranes(obj);
         var renderLandCranes=function(){
           landBox.textContent='';
           var count=xEl('div','hint');count.style.gridColumn='1/-1';count.textContent='عدد الأوناش المسجلة: '+landList.length;landBox.appendChild(count);
           landList.forEach(function(cr,i){
+            if(!cr.kind)cr.kind='contractor';
             var it2=xEl('div','contractor-card');it2.style.gridColumn='1/-1';
             it2.appendChild(xEl('h4','','ونش بري رقم '+(i+1)));
             var grid=xEl('div','periodic-grid');
+            var kw=xEl('div','periodic-field');kw.appendChild(xEl('label','','الجهة'));
+            var ks=xEl('select');[['contractor','مقاول'],['company','شركة']].forEach(function(a){var op=xEl('option','',a[1]);op.value=a[0];ks.appendChild(op);});
+            ks.value=cr.kind==='company'?'company':'contractor';
+            ks.addEventListener('change',function(){cr.kind=ks.value;renderLandCranes();pSave();});
+            kw.appendChild(ks);grid.appendChild(kw);
+            pField(grid,'الاسم',cr.name,'text','اسم المقاول أو الشركة',function(v){cr.name=v;});
             pField(grid,'كود الونش',cr.code||'','text','اكتب كود الونش',function(v){cr.code=v;});
-            xField(grid,'وقت البداية',cr,'from','time','','',function(){pSave();});
-            xField(grid,'وقت النهاية',cr,'to','time','','',function(){pSave();});
+            xField(grid,'من',cr,'from','time','','',function(){pSave();});
+            xField(grid,'إلى',cr,'to','time','','',function(){pSave();});
             it2.appendChild(grid);
             var del=xEl('button','danger ghost','حذف الونش');del.type='button';del.addEventListener('click',function(){landList.splice(i,1);renderLandCranes();pSave();});it2.appendChild(del);
             landBox.appendChild(it2);
           });
           var add=xEl('button','','+ إضافة ونش بري');add.type='button';add.style.gridColumn='1/-1';
-          add.addEventListener('click',function(){if(landList.length>=8){toast('الحد الأقصى 8 أوناش برية على المركب.');return;}landList.push({code:'',from:'',to:''});renderLandCranes();pSave();});
+          add.addEventListener('click',function(){if(landList.length>=8){toast('الحد الأقصى 8 أوناش برية على المركب.');return;}landList.push({kind:'contractor',name:'',code:'',from:'',to:''});renderLandCranes();pSave();});
           landBox.appendChild(add);
         };
         renderLandCranes();body.appendChild(landBox);
-      }else if(key==='cranes'&&!wh&&obj.craneType==='ship'){
-        var shipBox=xEl('div','eqgrid');
-        var shipCount=pField(shipBox,'عدد أوناش المركب',obj.craneCount||'','number','اكتب عدد الأوناش',function(v){obj.craneCount=v;});shipCount.min='0';
-        pField(shipBox,'اسم المقاول',obj.crewContractor,'text','اسم مقاول أوناش المركب',function(v){obj.crewContractor=v;});
-        [['cablemen','كبلجية'],['hookmen','هكاكين'],['operators','وناشين'],['signal','عصفورة']].forEach(function(a){pField(shipBox,a[1],obj.crew[a[0]],'number','0',function(v){obj.crew[a[0]]=v;});});
-        body.appendChild(shipBox);
       }else if(key!=='cranes'||wh){
         var contractorBox=xEl('div','');contractorBox.style.cssText='display:flex;flex-direction:column;gap:8px';
         var addCo=xEl('button','','');addCo.type='button';
@@ -917,6 +1024,17 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
         body.appendChild(contractorBox);
       }
       item.appendChild(row);item.appendChild(body);
+      item.__sync=function(){
+        try{
+          var sm=xEqRowSum(def,obj),sc=xEqRowCount(def,obj);
+          var sEl=row.querySelector('small');
+          if(sm){if(!sEl){sEl=xEl('small','');main.appendChild(sEl);}if(sEl.textContent!==sm)sEl.textContent=sm;}
+          else if(sEl&&sEl.parentNode)sEl.parentNode.removeChild(sEl);
+          var cEl=row.querySelector('.eqcount');
+          if(sc){if(!cEl){cEl=xEl('span','eqcount','');row.insertBefore(cEl,chev);}if(cEl.textContent!==sc)cEl.textContent=sc;}
+          else if(cEl&&cEl.parentNode)cEl.parentNode.removeChild(cEl);
+        }catch(e){}
+      };
       row.addEventListener('click',function(){
         var was=!body.hidden;
         Array.prototype.forEach.call(eb.querySelectorAll('.eqbody'),function(b){b.hidden=true;});
@@ -934,6 +1052,45 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
       if(xHidden.length){var tg=xEl('button','ghost','إظهار باقي المعدات ('+xHidden.length+')');tg.type='button';tg.addEventListener('click',function(){eb.__showAll=true;xHidden.forEach(function(c){c.hidden=false;});tg.remove();});eb.appendChild(tg);}
     }
   }
+  function renderMoves(){
+    var box=$('pMoves');if(!box)return;var d=pData();
+    if(!Array.isArray(d.moves))d.moves=[];
+    box.textContent='';
+    d.moves.forEach(function(m,i){
+      if(!m.key)m.key='trucks';if(!m.dir)m.dir='out';
+      var card=xEl('div','contractor-card');
+      var seg=xEl('div','seg');
+      [['out','خروج'],['in','دخول']].forEach(function(a){var b=xEl('button','',a[1]);b.type='button';b.setAttribute('aria-pressed',m.dir===a[0]?'true':'false');b.addEventListener('click',function(){m.dir=a[0];renderMoves();pSave();});seg.appendChild(b);});
+      card.appendChild(seg);
+      var g=xEl('div','periodic-grid');
+      var kw=xEl('div','periodic-field');kw.appendChild(xEl('label','','المعدة'));
+      var ks=xEl('select');P_MOVE_TYPES.forEach(function(t){var o=xEl('option','',t[1]);o.value=t[0];ks.appendChild(o);});ks.value=m.key;
+      ks.addEventListener('change',function(){m.key=ks.value;renderMoves();pSave();});
+      kw.appendChild(ks);g.appendChild(kw);
+      var ci=pField(g,'العدد',m.count||'','text','0',function(v){m.count=v;renderMoveTotals();});ci.inputMode='numeric';
+      pField(g,'المقاول',m.contractor,'text','اسم المقاول أو الشركة',function(v){m.contractor=v;});
+      var pl=pField(g,'أرقام السيارات',m.plates,'text','مثال: 4567، 4568',function(v){m.plates=v;});pl.dir='ltr';pl.style.textAlign='left';
+      xField(g,'الوقت',m,'time','time','','',function(){pSave();});
+      var del=xEl('button','danger ghost','حذف الحركة');del.type='button';del.addEventListener('click',function(){d.moves.splice(i,1);renderMoves();pSave();});
+      g.appendChild(del);
+      card.appendChild(g);box.appendChild(card);
+    });
+    renderMoveTotals();
+  }
+  function renderMoveTotals(){
+    var box=$('pMoveTotals');if(!box)return;box.textContent='';
+    var d=pData();if(!Array.isArray(d.moves))d.moves=[];
+    if(!d.moves.length)return;
+    var tot=xMovesTotals(d);
+    Object.keys(tot).forEach(function(k){
+      var o=tot[k];
+      var row=xEl('div','movetot');
+      row.appendChild(xEl('span','',xTypeLabel(k)));
+      var b=xEl('b','',(o.before===null||o.after===null)?('('+(o.delta>0?'+':'')+fmt(o.delta)+')'):('من '+fmt(o.before)+' إلى '+fmt(o.after)+' ('+(o.delta>0?'+':'')+fmt(o.delta)+')'));
+      if(o.delta>0)b.style.color='var(--good)';else if(o.delta<0)b.style.color='var(--warn)';
+      row.appendChild(b);box.appendChild(row);
+    });
+  }
   function renderPeriodic(){
     ensurePeriodic();try{xPHear();}catch(e){}var d=pData(),wh=periodicTarget()==='warehouse';$('pVessel').value=wh?(d.entityName||''):(st.name||'');$('pVessel').parentElement.firstChild.textContent=wh?'اسم المخزن / الساحة':'اسم المركب';$('pVessel').placeholder=wh?'اكتب اسم المخزن أو رقم المخزن':'اسم المركب';$('pClient').value=wh?(d.client||''):(st.client||'');$('pCargo').value=wh?(d.cargo||''):(st.cargo||'');$('pClient').parentElement.hidden=false;$('pCargo').parentElement.hidden=false;$('pVessel').readOnly=!wh;$('pClient').readOnly=!wh;$('pCargo').readOnly=!wh;$('pTargetHint').textContent=wh?'بيان خاص بالمخزن / الساحة فقط. جميع المعدات والنقلات المسجلة تخص المخزن، ولا يوجد اختيار مركب.':('بيانات المركب والوردية والمعدات مشتركة مع نهاية الوردية؛ كل إرسال دوري يحفظ لقطة مستقلة من نفس البيانات — الوردية: '+((st.shift==='ليلي')?'ليلية':'نهارية')+' — '+arDate(st.date||''));$('periodicEquipment').parentElement.setAttribute('aria-label',wh?'معدات المخزن':'معدات المركب');$('periodicEquipment').parentElement.querySelector('h2').textContent=wh?'المعدات العاملة بالمخزن':'المعدات العاملة';$('pTransferCount').parentElement.firstChild.textContent=wh?'عدد النقلات داخل المخزن / الساحة':'عدد النقلات على المركب';$('pTransferCount').placeholder=wh?'اكتب عدد النقلات داخل المخزن':'اكتب عدد النقلات على المركب';$('pTransferCount').parentElement.parentElement.querySelector('.hint').textContent=wh?'سجل إجمالي النقلات التي تمت داخل المخزن أو الساحة خلال هذا التحديث.':'سجل إجمالي النقلات الخاصة بالمركب خلال هذا التحديث.';$('pDate').value=xPDate();$('pNext').value=String(nextPeriodicNumber(d.updates));
     ['pShift','pVessel','pClient','pCargo','pDate','pHolds'].forEach(function(id){$(id).parentElement.hidden=!wh;});
@@ -941,7 +1098,7 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
     $('sendShiftFromPeriodic').hidden=wh;
     if(wh){xEqRender($('periodicEquipment'),d,true,pSave);}else{renderEq();}
     $('pNote').value=d.note||'';$('pTransferCount').value=d.transferCount||'';$('pShift').value=wh?(d.shift||'نهاري'):(st.shift||'نهاري');$('pHolds').value=st.holds||'';$('pHoldsL').hidden=wh;$('pTransferCount').parentElement.parentElement.hidden=wh;renderWork();renderFactories();try{xTripsRefresh();}catch(e){}
-    renderContractors();renderPeriodicUpdates();xRenderPeriodic();
+    renderContractors();renderMoves();renderPeriodicUpdates();xRenderPeriodic();
   }
   function renderContractors(){xConRender($('periodicContractors'),pData().contractors,renderContractors,pSave,null);}
   function xConRender(box,arr,renderContractors,pSave,onDel){box.textContent='';
@@ -1025,7 +1182,99 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
   }
   function extraText(u){var o=[];if(u.holds)o.push('عدد العنابر: '+u.holds);if((u.factories||[]).length)o.push('مصانع العلف: '+u.factories.map(xFacTxt).join('؛ ')+facSum(u.factories));var wl=workLines(u);if(wl.length)o.push(wl.join(' / '));if(u.transferCount!==undefined&&String(u.transferCount).trim()!==''){var tp=0;try{tp=xTripsPrev(u);}catch(e){}o.push('عدد النقلات في هذا التحديث: '+u.transferCount+(u.targetType!=='warehouse'?' — إجمالي نقلات المركب: '+fmt(tp+num(u.transferCount)):''));}return o.length?o.join(' | ')+' | ':'';}
   function endExtra(d,v){var o=[];var hd=d.holds!==undefined?d.holds:v.holds;if(hd)o.push('عدد العنابر: '+hd);var fs=d.factories||[];if(!isFeedText(d.cargo||d.cargo2||v.cargo))fs=[];if(fs.length)o.push('مصانع العلف: '+fs.map(function(f){return (f.name||'—')+(f.hold?' (عنبر '+f.hold+')':'');}).join('؛ '));return o.length?o.join(' | ')+' | ':'';}
+  /* ===== v19: صورة البيان الدوري كبيان تغيير ===== */
+  async function drawPeriodicChange(u,hgt){
+    var W=1080,M=52,C={ink:'#0f2d44',mute:'#5b6b78',line:'#d6dde3',soft:'#f3f6f8',acc:'#c8541a',good:'#1b7f79',warn:'#b3261e'};
+    var cv=document.createElement('canvas'),ctx=cv.getContext('2d'),y=0;
+    function font(w,z){ctx.font=w+' '+z+'px '+FONT;}
+    function text(t,x,yy,w,z,color,align){ctx.direction='rtl';font(w,z);ctx.fillStyle=color;ctx.textAlign=align||'right';ctx.fillText(String(t),x,yy);}
+    function wrap(t,max,w,z){font(w,z);var out=[];String(t==null?'':t).split('\n').forEach(function(par){var words=par.split(/\s+/).filter(Boolean),line='';if(!words.length){out.push('');return;}words.forEach(function(word){var next=line?line+' '+word:word;if(ctx.measureText(next).width>max&&line){out.push(line);line=word;}else line=next;});out.push(line);});return out;}
+    function addSection(title,note){y+=22;ctx.fillStyle=C.ink;ctx.fillRect(M,y,W-2*M,54);text(title,W-M-18,y+37,'700',27,'#ffffff');if(note)text(note,M+18,y+37,'500',22,'#c9d7e2','left');y+=72;}
+    function addLines(label,value){if(!String(value==null?'':value).trim())return;wrap(label+': '+value,W-2*M-30,'400',27).forEach(function(line){text(line,W-M-12,y+28,'400',27,C.ink);y+=42;});}
+    function addRow(txt,tone){var ls=wrap(txt,W-2*M-46,'500',26);ctx.fillStyle=(tone==='out'?C.warn:(tone==='in'?C.good:(tone==='soft'?C.line:C.acc)));ctx.fillRect(W-M-6,y+4,6,ls.length*38-6);ls.forEach(function(line){text(line,W-M-26,y+30,'500',26,C.ink);y+=38;});y+=10;}
+    function addBig(label,value,tone){ctx.fillStyle=C.soft;ctx.fillRect(M,y,W-2*M,64);text(label,W-M-16,y+40,'700',26,C.ink);text(value,M+16,y+40,'800',26,tone==='out'?C.warn:C.good,'left');y+=74;}
+    var info=xPeriodicChangeInfo(u);
+    cv.width=W;cv.height=hgt||12000;ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,cv.height);
+    ctx.fillStyle=C.ink;ctx.fillRect(0,0,W,178);
+    text('سيسكو ترانس للوجستيات المتطورة — فرع دمياط',W-M,55,'600',25,'#c9d7e2');
+    text((u.targetType==='warehouse'?'بيان دوري للمخزن / الساحة':'بيان دوري للمركب'),W-M,122,'800',48,'#ffffff');
+    text('التحديث رقم '+(u.number||''),M,122,'700',28,'#ffffff','left');
+    y=218;
+    ctx.fillStyle='#fff4ec';ctx.fillRect(M,y,W-2*M,112);
+    text(u.name||'—',W-M-18,y+76,'800',58,C.ink);
+    y+=140;
+    var hasChange=((info.moves||[]).length>0)||((info.changes||[]).length>0)||!!info.labor;
+    var bandT,bandS;
+    if(info.prevNumber){bandT='ده التغيير من تحديث '+info.prevNumber+(info.prevAt?' ('+info.prevAt+')':'')+' لحد تحديث '+(u.number||'');bandS='اللي متغيّرش مش مكتوب هنا — بتلاقيه في التحديث السابق';}
+    else if(hasChange){bandT='التحديث الأول في الوردية — التغيير محسوب من بداية الوردية';bandS='مفيش تحديث قبله، فالمقارنة مع حالة المعدات وقت بداية الوردية';}
+    else {bandT='التحديث الأول في الوردية — مفيش تغيير سابق';bandS='البيان ده بيوصف اللي شغال في المركب في التحديث ده';}
+    var bandH=(info.prevNumber||hasChange)?126:76;
+    ctx.fillStyle='#fff4ec';ctx.fillRect(M,y,W-2*M,bandH);
+    text(bandT,W-M-18,y+40,'800',27,C.acc);
+    text(bandS,W-M-18,y+76,'500',22,C.mute);
+    y+=bandH+16;
+    text('الزيادة بالأخضر، اللي خرج بالأحمر',W-M,y+16,'500',20,C.mute);y+=40;
+    addLines('العميل',u.client);addLines('نوع البضاعة',u.cargo);addLines('التاريخ',u.date);addLines('الوردية',u.shift==='ليلي'?'ليلية':'نهارية');addLines('وقت التحديث',u.savedAt);
+
+    if((info.moves||[]).length){
+      addSection('دخول وخروج');
+      info.moves.forEach(function(m){addRow(xMoveLine(m),m.dir==='in'?'in':'out');});
+    }
+    if((info.changes||[]).length){
+      addSection('التغيير في المعدات');
+      info.changes.forEach(function(o){addBig(o.label,xChangeLine(o).replace(o.label+': ',''),o.delta>0?'in':'out');});
+    }
+    if(info.labor){
+      addSection('العمالة');
+      var l=info.labor;var sign=l.delta>0?'+'+fmt(l.delta):fmt(l.delta);
+      addBig('عدد العمال','من '+fmt(l.before)+' إلى '+fmt(l.after)+' ('+sign+')',l.delta>0?'in':'out');
+      if(String(l.from||'')!==String(l.to||''))addLines('المقاول',(l.from||'—')+' ← '+(l.to||'—'));
+    }
+    addSection('النقلات والكميات في التحديث ده');
+    if(info.trips)addLines('عدد النقلات في هذا التحديث','+'+fmt(info.trips));
+    if(u.targetType!=='warehouse')addLines('إجمالي نقلات المركب',fmt(info.tripsTotal));
+    var t=info.ton||{};
+    if(num(t.cur)>0||num(t.total)>0){
+      if(num(t.cur)>0)addLines('كمية الوردية',fmt(num(t.cur))+' طن');
+      if(num(t.total)>0)addLines('الإجمالي التراكمي',fmt(num(t.total))+' طن');
+      var q=num(st.qty);if(q>0&&num(t.total)>0)addLines('المتبقي',fmt(q-num(t.total))+' طن من '+fmt(q));
+    }
+    if((u.factories||[]).length){addSection('مصانع العلف');u.factories.forEach(function(f){addLines('مصنع '+(f.name||'—'),(f.hold?'عنبر '+f.hold:'')+(String(f.qty||'').trim()?' — '+f.qty+' طن':''));});}
+    if(u.work){addSection('نوع العمل بالمخزن');workLines(u).forEach(function(l2){addRow(l2,'soft');});}
+    if((u.cargoNums||[]).length){addSection('أرقام البضاعة في التحديث ده');u.cargoNums.forEach(function(c){var h=[c.client,c.cargo].filter(function(v){return String(v||'').trim();}).join(' — ')||'بضاعة';addLines(h,'اليومي '+fmt(num(c.daily))+' طن — الإجمالي '+fmt(num(c.total))+' طن'+(num(c.planned)?' — المخطط '+fmt(num(c.planned)):'')+(num(c.trucksT)?' — الجرارات '+c.trucksT:''));});}
+    if((info.newStops||[]).length){
+      addSection('توقفات جديدة','في هذا التحديث');
+      info.newStops.forEach(function(s){var tm=(s.from&&s.to)?('من '+s.from+' إلى '+s.to):(s.from?('من '+s.from+' — مستمر'):(num(s.hrs)?hm(num(s.hrs)):''));addRow([s.equip,s.no,s.reason,tm].filter(function(v){return String(v||'').trim();}).join(' — '),'out');});
+    }
+    if(String(u.note||'').trim()){addSection('ملاحظات التحديث');wrap(u.note,W-2*M,'400',26).forEach(function(line){text(line,W-M,y+28,'400',26,C.ink);y+=40;});}
+    if((info.unchanged||[]).length){addSection('بدون تغيير');wrap(info.unchanged.join(' — '),W-2*M,'400',24).forEach(function(line){text(line,W-M,y+26,'400',24,C.mute);y+=36;});}
+    y+=24;ctx.fillStyle=C.line;ctx.fillRect(M,y,W-2*M,2);y+=40;
+    if(u.preparer){text('المُعِد: '+u.preparer,W-M,y,'800',26,C.ink);y+=40;}
+    text('بيان دوري — '+(u.name||''),W-M,y,'600',22,C.mute);text('سيسكو ترانس',M,y,'400',22,C.mute,'left');y+=30;
+    if(y>cv.height-8)return drawPeriodicChange(u,Math.ceil(y*1.15)+400);
+    var out=document.createElement('canvas');out.width=W;out.height=y;out.getContext('2d').drawImage(cv,0,0,W,y,0,0,W,y);return out;
+  }
+  function periodicChangeText(u){
+    var info=xPeriodicChangeInfo(u);
+    var L=['بيان دوري — تحديث '+(u.number||''),(u.targetType==='warehouse'?'المخزن / الساحة: ':'المركب: ')+(u.name||''),'العميل: '+(u.client||''),'نوع البضاعة: '+(u.cargo||''),'التاريخ: '+(u.date||''),'الوردية: '+(u.shift==='ليلي'?'ليلية':'نهارية'),'وقت التحديث: '+(u.savedAt||'')];
+    if(info.prevNumber)L.push('ده التغيير من تحديث '+info.prevNumber+' لحد تحديث '+(u.number||''));
+    else if((info.moves||[]).length||(info.changes||[]).length||info.labor)L.push('التحديث الأول في الوردية — التغيير محسوب من بداية الوردية');
+    if((info.moves||[]).length){L.push('','دخول وخروج:');info.moves.forEach(function(m){L.push(xMoveLine(m));});}
+    if((info.changes||[]).length){L.push('','التغيير في المعدات:');info.changes.forEach(function(o){L.push(xChangeLine(o));});}
+    if(info.labor){var l=info.labor;L.push('','العمالة:','عدد العمال: من '+fmt(l.before)+' إلى '+fmt(l.after)+' ('+(l.delta>0?'+'+fmt(l.delta):fmt(l.delta))+')');}
+    L.push('','النقلات والكميات في التحديث ده:');
+    if(info.trips)L.push('عدد النقلات في هذا التحديث: '+fmt(info.trips));
+    if(u.targetType!=='warehouse')L.push('إجمالي نقلات المركب: '+fmt(info.tripsTotal));
+    var t=info.ton||{};if(num(t.cur)>0)L.push('كمية الوردية: '+fmt(num(t.cur))+' طن');if(num(t.total)>0)L.push('الإجمالي التراكمي: '+fmt(num(t.total))+' طن');
+    (u.cargoNums||[]).forEach(function(c){L.push(([c.client,c.cargo].filter(Boolean).join(' — ')||'بضاعة')+': اليومي '+fmt(num(c.daily))+' — الإجمالي '+fmt(num(c.total)));});
+    if((info.newStops||[]).length){L.push('','توقفات جديدة:');info.newStops.forEach(function(s){L.push([s.equip,s.no,s.reason,(s.from||'')+(s.to?' إلى '+s.to:'')].filter(function(v){return String(v||'').trim();}).join(' — '));});}
+    if((info.unchanged||[]).length)L.push('','بدون تغيير: '+info.unchanged.join(' — '));
+    if(u.note)L.push('','ملاحظات: '+u.note);
+    if(u.preparer)L.push('','المُعِد: '+u.preparer);
+    return L.join('\n');
+  }
   async function drawPeriodicImage(u,hgt){
+    if(u&&u.v===2)return drawPeriodicChange(u,hgt);
     var W=1080,M=52,C={ink:'#0f2d44',mute:'#5b6b78',line:'#d6dde3',soft:'#f3f6f8',acc:'#c8541a'};
     var cv=document.createElement('canvas'),ctx=cv.getContext('2d'),y=0,lines=[];
     function font(w,z){ctx.font=w+' '+z+'px '+FONT;}
@@ -1098,7 +1347,7 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
       $('preview').src=cv.toDataURL('image/png');$('hint').textContent='الصورة جاهزة. اضغط «إرسال على واتساب»؛ إذا لم يدعم المتصفح مشاركة الملفات فسيتم تنزيلها لإرفاقها يدويًا في واتساب.';$('modal').hidden=false;$('modal').scrollTop=0;
     }catch(e){toast('تعذر إنشاء صورة البيان الدوري. حاول مرة أخرى.');}
   }
-  function periodicText(u){var lines=['بيان دوري للمعدات',((u.targetType==='warehouse'?'المخزن / الساحة: ':'المركب: ')+(u.name||'')),'العميل: '+(u.client||''),'نوع البضاعة: '+(u.cargo||''),'التاريخ: '+(u.date||''),'الوردية: '+(u.shift==='ليلي'?'ليلية':'نهارية'),'وقت التحديث: '+(u.savedAt||''),'التحديث رقم: '+u.number];if(u.transferCount!==undefined&&String(u.transferCount).trim()!==''){var tp1=0;try{tp1=xTripsPrev(u);}catch(e){}lines.push('عدد النقلات في هذا التحديث: '+u.transferCount);if(u.targetType!=='warehouse')lines.push('إجمالي نقلات المركب: '+fmt(tp1+num(u.transferCount)));}if(u.holds)lines.push('عدد العنابر: '+u.holds);(u.factories||[]).forEach(function(f){lines.push('مصنع علف: '+(f.name||'—')+(f.hold?' — عنبر '+f.hold:''));});workLines(u).forEach(function(l){lines.push(l);});if(u.targetType!=='warehouse'&&Array.isArray(u.cargoes)&&u.cargoes.length){lines.push('','بيانات كل مركب — التشغيل والنقلات:');u.cargoes.forEach(function(c,i){var heading=[c.client,c.cargo].filter(function(v){return String(v||'').trim();}).join(' — ')||('بضاعة '+(i+1));lines.push('--- '+heading+' ---');xCargoLines(c).forEach(function(line){lines.push(line);});});}if(u.preparer)lines.push('المُعِد: '+u.preparer);lines.push('','المعدات:');
+  function periodicText(u){if(u&&u.v===2)return periodicChangeText(u);var lines=['بيان دوري للمعدات',((u.targetType==='warehouse'?'المخزن / الساحة: ':'المركب: ')+(u.name||'')),'العميل: '+(u.client||''),'نوع البضاعة: '+(u.cargo||''),'التاريخ: '+(u.date||''),'الوردية: '+(u.shift==='ليلي'?'ليلية':'نهارية'),'وقت التحديث: '+(u.savedAt||''),'التحديث رقم: '+u.number];if(u.transferCount!==undefined&&String(u.transferCount).trim()!==''){var tp1=0;try{tp1=xTripsPrev(u);}catch(e){}lines.push('عدد النقلات في هذا التحديث: '+u.transferCount);if(u.targetType!=='warehouse')lines.push('إجمالي نقلات المركب: '+fmt(tp1+num(u.transferCount)));}if(u.holds)lines.push('عدد العنابر: '+u.holds);(u.factories||[]).forEach(function(f){lines.push('مصنع علف: '+(f.name||'—')+(f.hold?' — عنبر '+f.hold:''));});workLines(u).forEach(function(l){lines.push(l);});if(u.targetType!=='warehouse'&&Array.isArray(u.cargoes)&&u.cargoes.length){lines.push('','بيانات كل مركب — التشغيل والنقلات:');u.cargoes.forEach(function(c,i){var heading=[c.client,c.cargo].filter(function(v){return String(v||'').trim();}).join(' — ')||('بضاعة '+(i+1));lines.push('--- '+heading+' ---');xCargoLines(c).forEach(function(line){lines.push(line);});});}if(u.preparer)lines.push('المُعِد: '+u.preparer);lines.push('','المعدات:');
     P_EQ.forEach(function(d){var x=u.equipment&&u.equipment[d[0]]||{};if((x.contractors||[]).some(function(c){return String(c.name||'').trim()||String(c.count||'').trim()||String(c.codes||'').trim()||String(c.from||'').trim()||String(c.to||'').trim();})||(d[0]==='cranes'&&(String(x.craneCount||'').trim()||String(x.crewContractor||'').trim()||xLandCranes(x).some(function(c){return String(c.code||'').trim()||String(c.from||'').trim()||String(c.to||'').trim();})||Object.values(x.crew||{}).some(function(v){return Number(v)>0;})))){lines.push(d[1]+(d[0]==='cranes'?' ('+(u.targetType==='warehouse'?'أوناش المخزن':(x.craneType==='land'?'أوناش بري':'أوناش مركب'))+')':''));if(d[0]!=='cranes'||u.targetType==='warehouse')(x.contractors||[]).forEach(function(c,i){lines.push(xKind(c)+(i+1)+': '+(c.name||'')+' — العدد: '+(c.count||'0')+xTimes(c));if(c.codes)lines.push('أكواد المعدات:\n'+c.codes);});if(d[0]==='cranes'){if(x.craneType==='land'){xLandCranes(x).forEach(function(c,i){lines.push('ونش بري '+(i+1)+' — الكود: '+(c.code||'—')+' — من '+(c.from||'—')+' إلى '+(c.to||'—'));});}else{if(x.craneCount)lines.push('عدد أوناش المركب: '+x.craneCount);if(x.crewContractor)lines.push('اسم المقاول: '+x.crewContractor);lines.push('طاقم الوناشين: كبلجية '+(x.crew&&x.crew.cablemen||0)+'، هكاكين '+(x.crew&&x.crew.hookmen||0)+'، وناشين '+(x.crew&&x.crew.operators||0)+'، عصفورة '+(x.crew&&x.crew.signal||0));}}}});
     lines.push('','المقاولون:');(u.contractors||[]).forEach(function(c,i){lines.push((i+1)+') '+xTy(c)+' — '+(c.name||'')+' — '+(c.type==='عمالة'?'عدد العمال: ':'العدد: ')+(c.count||'0'));if(c.plates)lines.push('أرقام القلابات:\n'+c.plates);});if(u.note)lines.push('','ملاحظات: '+u.note);return lines.join('\n');
   }
@@ -1124,6 +1373,7 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
   function xRPU0(){var box=$('periodicUpdates');box.textContent='';var arr=pData().updates||[];$('periodicCount').textContent=arr.length+' تحديث';$('periodicSentCount').textContent='البيانات الدورية التي وصلت للنظام: '+arr.filter(function(u){return !!u.sentToSystem;}).length;$('pNext').value=String(nextPeriodicNumber(arr));if(!arr.length){var p=document.createElement('p');p.className='hint';p.textContent='لم يتم حفظ أي تحديث لهذه المركب بعد.';box.appendChild(p);return;}
     arr.slice().reverse().forEach(function(u,ri){var idx=arr.length-1-ri,row=document.createElement('div');row.className='update-item';var title=document.createElement('strong');title.textContent='التحديث رقم '+u.number+' — '+(u.shift||'');var meta=document.createElement('small');meta.textContent=(u.savedAt||'')+' — '+(u.sentToSystem?'وصل للنظام':(u.sentPendingConfirmation?'تم الإرسال دون تأكيد من النظام':'بانتظار الإرسال / المزامنة'));var actions=document.createElement('div');actions.className='actions';var view=document.createElement('button');view.type='button';view.textContent='عرض التحديث';view.addEventListener('click',function(){$('periodicPreview').textContent=periodicText(arr[idx]);$('periodicPreview').hidden=false;});var send=document.createElement('button');send.type='button';send.className='primary';send.textContent='إنشاء وإرسال بيان دوري';send.addEventListener('click',function(){makePeriodicShare(arr[idx]);});var copy=document.createElement('button');copy.type='button';copy.textContent='نسخ النص';copy.addEventListener('click',function(){var txt=periodicText(arr[idx]);if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(function(){toast('تم نسخ التحديث للإرسال.');}).catch(function(){toast('تعذر النسخ؛ افتح التحديث وانسخ النص يدويًا.');});}else{ $('periodicPreview').textContent=txt;$('periodicPreview').hidden=false;toast('افتح التحديث وانسخ النص يدويًا.');}});var del=document.createElement('button');del.type='button';del.className='danger';del.textContent='حذف البيان';del.addEventListener('click',function(){askConfirm('هل أنت متأكد من حذف التحديث رقم '+u.number+'؟ لا يمكن التراجع عن الحذف.',function(){pData().updates.splice(idx,1);pSave();$('periodicPreview').hidden=true;$('periodicPreview').textContent='';renderPeriodicUpdates();toast('تم حذف البيان الدوري.');});});actions.appendChild(view);actions.appendChild(send);actions.appendChild(copy);actions.appendChild(del);row.appendChild(title);row.appendChild(meta);row.appendChild(actions);box.appendChild(row);});
   }
+  $('pAddMove').addEventListener('click',function(){var d=pData();if(!Array.isArray(d.moves))d.moves=[];if(!d.baseCounts)d.baseCounts=xBaseCounts(d);if(!d.baseLabor)d.baseLabor={contractor:(st.laborContractor||''),count:(st.laborCount||'')};d.moves.push({dir:'out',key:'trucks',count:'',contractor:'',plates:'',time:''});renderMoves();pSave();});
   $('addContractor').addEventListener('click',function(){var d=pData();d.contractors.push({type:'قلابات',name:'',count:'',plates:''});renderContractors();pSave();});
   $('addLaborContractor').addEventListener('click',function(){var d=pData();d.contractors.push({type:'عمالة',name:'',count:'',plates:''});renderContractors();pSave();});
   $('pNote').addEventListener('input',function(){pData().note=this.value;pSave();});
@@ -1133,7 +1383,9 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
   Array.prototype.forEach.call(document.querySelectorAll('.addFactory'),function(b){b.addEventListener('click',function(){st.factories.push({name:'',hold:'',qty:''});renderFactories();save();var ins=b.parentElement.querySelectorAll('.fac-list input');if(ins.length)ins[ins.length-2].focus();});});
   $('pTransferCount').addEventListener('input',function(){pData().transferCount=this.value;pSave();try{xTripsShow();}catch(e){}});
   $('pVessel').addEventListener('input',function(){if(periodicTarget()==='warehouse'){pData().entityName=this.value;pSave();}});$('pClient').addEventListener('input',function(){if(periodicTarget()==='warehouse'){pData().client=this.value;pSave();}});$('pCargo').addEventListener('input',function(){if(periodicTarget()==='warehouse'){pData().cargo=this.value;pSave();}});$('pTargetType').addEventListener('change',function(){renderPeriodic();});
-  $('savePeriodic').addEventListener('click',function(){var d=pData(),wh=periodicTarget()==='warehouse',nm=wh?($('pVessel').value||'').trim():(st.name||'').trim();if(!wh){try{xSyncSingle();}catch(e){}}if(!nm){toast(wh?'اكتب اسم المخزن أو الساحة أولاً.':'اكتب اسم المركب أولاً من تاب بيان نهاية الوردية.');return;}if(wh){d.entityName=nm;d.client=$('pClient').value;d.cargo=$('pCargo').value;}var u={number:xPNum(d),uid:xPUid(d),_auto:{shift:xAuto(false).shift,date:xDateFor(xAuto(false).shift),at:new Date().toISOString()},targetType:wh?'warehouse':'vessel',targetLabel:wh?'المخزن / الساحة':'المركب',name:nm,client:wh?($('pClient').value||''):(st.client||''),cargo:wh?($('pCargo').value||''):(st.cargo||''),date:xPDate(),shift:$('pShift').value||st.shift||'نهاري',holds:wh?'':(st.holds||''),factories:(!wh&&isFeed())?JSON.parse(JSON.stringify((st.factories||[]).filter(function(f){return String(f.name||'').trim()||String(f.hold||'').trim()||String(f.qty||'').trim();}))):[],cargoes:!wh?JSON.parse(JSON.stringify(st.cargoes||[])):undefined,preparer:(store.user||'').trim(),savedAt:new Date().toLocaleString('ar-EG'),equipment:JSON.parse(JSON.stringify(d.equipment)),contractors:JSON.parse(JSON.stringify(d.contractors)),work:wh?workSnapshot(d):undefined,transferCount:wh?String(whSummary(ensureWork(d)).t||''):(d.transferCount||''),note:d.note||''};xPPush(d,u);d.note='';d.transferCount='';if(wh){var keepT=ensureWork(d).type;d.work=workDefault();d.work.type=keepT;renderWork();}$('pNote').value='';$('pTransferCount').value='';pSave();xCloseInlinePeriodicEditor();renderPeriodicUpdates();$('pNext').value=String(nextPeriodicNumber(d.updates));toast('تم تجهيز التحديث رقم '+u.number+'.');makePeriodicShare(u);});
+  $('savePeriodic').addEventListener('click',function(){var d=pData(),wh=periodicTarget()==='warehouse',nm=wh?($('pVessel').value||'').trim():(st.name||'').trim();if(!wh){try{xSyncSingle();}catch(e){}}if(!nm){toast(wh?'اكتب اسم المخزن أو الساحة أولاً.':'اكتب اسم المركب أولاً من تاب بيان نهاية الوردية.');return;}if(wh){d.entityName=nm;d.client=$('pClient').value;d.cargo=$('pCargo').value;}if(!d.baseCounts)d.baseCounts=xBaseCounts(d);
+    if(!d.baseLabor)d.baseLabor={contractor:(st.laborContractor||''),count:(st.laborCount||'')};
+    var u={number:xPNum(d),uid:xPUid(d),v:2,_auto:{shift:xAuto(false).shift,date:xDateFor(xAuto(false).shift),at:new Date().toISOString()},targetType:wh?'warehouse':'vessel',targetLabel:wh?'المخزن / الساحة':'المركب',name:nm,client:wh?($('pClient').value||''):(st.client||''),cargo:wh?($('pCargo').value||''):(st.cargo||''),date:xPDate(),shift:$('pShift').value||st.shift||'نهاري',holds:wh?'':(st.holds||''),factories:(!wh&&isFeed())?JSON.parse(JSON.stringify((st.factories||[]).filter(function(f){return String(f.name||'').trim()||String(f.hold||'').trim()||String(f.qty||'').trim();}))):[],moves:JSON.parse(JSON.stringify(d.moves||[])),cargoNums:(!wh&&Array.isArray(st.cargoes))?st.cargoes.map(function(c){var cn=c.count||{};return {client:c.client||'',cargo:c.cargo||'',planned:c.planned||'',daily:c.daily||'',total:c.total||'',trucksT:cn.trucksT||'',unitsT:cn.unitsT||'',unitType:cn.unitType||'',measure:c.measure||'',pack:c.pack||'',placeName:c.placeName||'',haulers:(c.haulers||[]).map(function(h){return {type:h.type||'',typeOther:h.typeOther||'',name:h.name||'',count:h.count||''};})};}):undefined,ton:{cur:(st.cur||''),total:(st.total||'')},stops:(st.stops||[]).filter(function(x1){return x1&&x1.shift===st.shift&&String(x1.equip||'').trim();}).map(function(x1){return {equip:x1.equip||'',no:x1.no||'',reason:x1.reason||'',from:x1.from||'',to:x1.to||'',hrs:x1.hrs||''};}),preparer:(store.user||'').trim(),savedAt:new Date().toLocaleString('ar-EG'),work:wh?workSnapshot(d):undefined,transferCount:wh?String(whSummary(ensureWork(d)).t||''):(d.transferCount||''),note:d.note||''};xPPush(d,u);d.note='';d.transferCount='';d.moves=[];if(wh){var keepT=ensureWork(d).type;d.work=workDefault();d.work.type=keepT;renderWork();}$('pNote').value='';$('pTransferCount').value='';pSave();xCloseInlinePeriodicEditor();renderPeriodicUpdates();$('pNext').value=String(nextPeriodicNumber(d.updates));toast('تم تجهيز التحديث رقم '+u.number+'.');makePeriodicShare(u);});
   $('sendShiftFromPeriodic').addEventListener('click',function(){setEntityTab('vessel');$('make').click();});
   $('copyPeriodicCurrent').addEventListener('click',function(){var arr=pData().updates||[];if(!arr.length){toast('احفظ أو أرسل بيانًا دوريًا أولاً.');return;}var u=arr[arr.length-1],txt=periodicText(u);if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(function(){toast('تم نسخ نص البيان الدوري.');}).catch(function(){ $('periodicPreview').textContent=txt;$('periodicPreview').hidden=false;toast('تعذر النسخ التلقائي؛ النص ظاهر بالأسفل.');});}else{$('periodicPreview').textContent=txt;$('periodicPreview').hidden=false;toast('النص ظاهر بالأسفل ويمكن نسخه.');}});
   $('sendPeriodicFromMain').addEventListener('click',function(){
@@ -1367,7 +1619,10 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
       y+=4;T('بيانات التحديث الدوري الأخير',R,y+32,'800',30,C.acc);y+=54;
       if(sharedTransfer){T('إجمالي عدد النقلات: '+sharedTransfer,R,y+26,'500',23,C.ink);y+=38;}
       var workCons=sharedCons.filter(function(c){return c&&c.type!=='عمالة'&&(c.name||c.count||c.plates);});
-      var laborCons=sharedCons.filter(function(c){return c&&c.type==='عمالة'&&(c.name||c.count);});
+      var laborCons=sharedCons.filter(function(c){return c&&c.type==='عمالة'&&(c.name||c.count)&&xNorm(c.name)!==xNorm(st.laborContractor||'');});
+      var mvTot={};(sharedPeriodic.updates||[]).forEach(function(x1){(x1.moves||[]).forEach(function(m){if(m&&m.key)mvTot[m.key]=(mvTot[m.key]||0)+xMoveSigned(m);});});
+      var mvTxt=Object.keys(mvTot).filter(function(k){return mvTot[k];}).map(function(k){return xTypeLabel(k)+' '+(mvTot[k]>0?'+':'')+fmt(mvTot[k]);}).join(' — ');
+      if(mvTxt){T('حركات المعدات في الوردية: '+mvTxt,R,y+26,'500',23,C.ink);y+=38;}
       if(workCons.length){T('المقاولون والقلابات والفرش',R,y+26,'700',24,C.ink);y+=38;workCons.forEach(function(c,i){var line=(i+1)+') '+(c.type||'أعمال أخرى')+' — '+(c.name||'—')+' — العدد: '+(c.count||'0');wrap(line,CW,'400',21).forEach(function(q){T(q,R,y+24,'400',21,C.mute);y+=30;});if(c.plates){wrap('الأرقام: '+c.plates,CW,'400',20).forEach(function(q){T(q,R,y+24,'400',20,C.mute);y+=30;});}});}
       if(laborCons.length){T('مقاولو العمالة',R,y+26,'700',24,C.ink);y+=38;laborCons.forEach(function(c,i){T((i+1)+') '+(c.name||'—')+' — '+(c.count||0)+' عامل',R,y+24,'400',21,C.mute);y+=30;});}
       if(sharedNote){T('ملاحظات التحديث',R,y+26,'700',24,C.ink);y+=38;wrap(sharedNote,CW,'400',22).forEach(function(q){T(q,R,y+24,'400',22,C.mute);y+=32;});}
@@ -1466,11 +1721,10 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
         parts.push((xKind(c)||'').trim()+' '+(nm||'—')+(ct?' عدد '+ct:'')+(cd?' ['+cd.replace(/\n/g,'، ')+']':'')+((c.from||c.to)?' من '+(c.from||'—')+' إلى '+(c.to||'—'):''));
       });
       if(def[0]==='cranes'){
-        if(z.craneType==='land'){
-          xLandCranes(z).forEach(function(c){if(c.code||c.from||c.to)parts.push('ونش بري '+(c.code||'—')+' من '+(c.from||'—')+' إلى '+(c.to||'—'));});
-        }else{
-          if(String(z.craneCount||'').trim())parts.unshift('عدد الأوناش: '+z.craneCount);
-          if(String(z.crewContractor||'').trim())parts.push('مقاول الأوناش: '+z.crewContractor);
+        if(z.craneType==='warehouse'){ /* أوناش المخزن: بطاقات المقاولين فوق */ }
+        else{
+          var sps=xShipPart(z);if(sps)parts.push(sps);
+          xCraneLandList(z).forEach(function(c,i){parts.push(xLandPart(c,i));});
         }
       }
       if(parts.length)out.push(def[1]+': '+parts.join(' ؛ '));
@@ -1479,7 +1733,7 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
   }
   // Export current vessel data and archived day/shift snapshots in an Excel-compatible UTF-8 CSV.
   function csvCell(v){var z=(v==null?'':String(v));return '"'+z.replace(/"/g,'""')+'"';}
-  function periodicCsvRow(u,v){return [(u.targetType==='warehouse'?'بيان دوري مخزن - تحديث ':'بيان دوري - تحديث ')+u.number,u.name||v.name||'',u.date||'', '',(u.shift==='ليلي'?'ليلية':'نهارية'),u.client||v.client||'',u.cargo||v.cargo||'','','','','','',P_EQ.filter(function(e){var z=u.equipment&&u.equipment[e[0]];return z&&(z.count||z.codes||z.contractor||(z.contractors||[]).length||(e[0]==='cranes'&&(String(z.craneCount||'').trim()||xLandCranes(z).some(function(c){return c.code||c.from||c.to;})||Object.values(z.crew||{}).some(function(v){return Number(v)>0;}))));}).map(function(e){var z=u.equipment[e[0]];return e[1]+(e[0]==='cranes'?' ('+(u.targetType==='warehouse'?'أوناش المخزن':(z.craneType==='land'?'أوناش بري':'أوناش مركب'))+') — عدد الأوناش: '+(z.craneCount||0):'')+': '+(z.craneType==='land'?xLandCranes(z).map(function(c,i){return 'ونش '+(i+1)+' كود '+(c.code||'—')+' من '+(c.from||'—')+' إلى '+(c.to||'—');}).join('؛ '):(z.craneType==='ship'?'عدد أوناش المركب: '+(z.craneCount||0)+' — اسم المقاول: '+(z.crewContractor||''):'')+' '+(z.contractors||[]).map(function(c){return (c.kind==='company'?'شركة ':'مقاول ')+(c.name||'')+': '+(c.count||0)+(c.codes?' ['+c.codes.replace(/\n/g,'، ')+']':'');}).join('؛ '));}).join(' | '),(u.contractors||[]).map(function(c){return [c.type,c.name,'عدد '+c.count,'الأرقام '+c.plates].join(' ');}).join(' | '),'','',extraText(u)+(u.note||'')];}
+  function periodicCsvRow(u,v){return [(u.targetType==='warehouse'?'بيان دوري مخزن - تحديث ':'بيان دوري - تحديث ')+u.number,u.name||v.name||'',u.date||'', '',(u.shift==='ليلي'?'ليلية':'نهارية'),u.client||v.client||'',u.cargo||v.cargo||'','','','','','',P_EQ.filter(function(e){var z=u.equipment&&u.equipment[e[0]];return z&&(z.count||z.codes||z.contractor||(z.contractors||[]).length||(e[0]==='cranes'&&(String(z.craneCount||'').trim()||xLandCranes(z).some(function(c){return c.code||c.from||c.to;})||Object.values(z.crew||{}).some(function(v){return Number(v)>0;}))));}).map(function(e){var z=u.equipment[e[0]];return e[1]+(e[0]==='cranes'?' ('+(u.targetType==='warehouse'?'أوناش المخزن':(z.craneType==='land'?'أوناش بري':'أوناش مركب'))+') — عدد الأوناش: '+(z.craneCount||0):'')+': '+(z.craneType==='land'?xLandCranes(z).map(function(c,i){return 'ونش '+(i+1)+' كود '+(c.code||'—')+' من '+(c.from||'—')+' إلى '+(c.to||'—');}).join('؛ '):(z.craneType==='ship'?'عدد أوناش المركب: '+(z.craneCount||0)+' — اسم المقاول: '+(z.crewContractor||''):'')+' '+(z.contractors||[]).map(function(c){return (c.kind==='company'?'شركة ':'مقاول ')+(c.name||'')+': '+(c.count||0)+(c.codes?' ['+c.codes.replace(/\n/g,'، ')+']':'');}).join('؛ '));}).join(' | ')+((u.moves||[]).length?' | حركات: '+(u.moves||[]).map(xMoveLine).join(' ؛ '):''),(u.contractors||[]).map(function(c){return [c.type,c.name,'عدد '+c.count,'الأرقام '+c.plates].join(' ');}).join(' | '),'','',extraText(u)+(u.note||'')];}
   function exportRows(){
     var rows=[['نوع السجل','اسم المركب','التاريخ','العملية','الوردية','العميل','البضاعة','الكمية الكلية','الإجمالي التراكمي','كمية الوردية','الرصيف','المخزن/الساحة','المعدات','التوقفات','اسم مقاول العمالة','عدد العمال','البيان']];
     Object.keys(store.vessels||{}).forEach(function(id){
@@ -2329,9 +2583,9 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
   function xEqLines(eqo){
     var o=[];P_EQ.forEach(function(d){var x=eqo&&eqo[d[0]]||{};
       if(!((x.contractors||[]).some(function(c){return String(c.name||'').trim()||String(c.count||'').trim()||String(c.codes||'').trim()||String(c.from||'').trim()||String(c.to||'').trim();})||(d[0]==='cranes'&&(String(x.crewContractor||'').trim()||String(x.craneCount||'').trim()||String(x.landCodes||'').trim()||String(x.landFrom||'').trim()||String(x.landTo||'').trim()||Object.values(x.crew||{}).some(function(v){return Number(v)>0;})))))return;
-      o.push(d[1]+(d[0]==='cranes'?' ('+(x.craneType==='land'?'أوناش بري':'أوناش مركب')+(x.craneCount?' — '+x.craneCount:'')+')':''));
+      o.push(d[1]+(d[0]==='cranes'?' ('+[xShipPart(x)?'مركب':'',xCraneLandHas(x)?'بري':''].filter(Boolean).join(' + ')+')':''));
       (x.contractors||[]).forEach(function(c,i){o.push('  '+xKind(c)+(i+1)+': '+(c.name||'')+' — العدد: '+(c.count||'0')+xTimes(c)+((c.seen&&c.seen.length)?' — عمل في '+c.seen.length+' وردية':''));if(c.codes)o.push('  أكواد: '+String(c.codes).split(/\n/).join('، '));});
-      if(d[0]==='cranes'){if(x.craneType==='land'){xLandCranes(x).forEach(function(c,i){o.push('  ونش بري '+(i+1)+' — الكود: '+(c.code||'—')+' — من '+(c.from||'—')+' إلى '+(c.to||'—'));});}else{if(x.craneCount)o.push('  عدد أوناش المركب: '+x.craneCount);if(x.crewContractor)o.push('  اسم المقاول: '+x.crewContractor);}}
+      if(d[0]==='cranes'){if(x.craneType==='warehouse'){ /* بطاقات المقاولين */ }else{var sp1=xShipPart(x);if(sp1)o.push('  '+sp1);xCraneLandList(x).forEach(function(c,i){o.push('  '+xLandPart(c,i));});}}
     });return o;
   }
 
