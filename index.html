@@ -152,6 +152,19 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
 .foldwrap[open]>summary:after{content:"▴"}
 .foldwrap[open]>summary{color:var(--ink)}
 .foldwrap>*:not(summary){margin-bottom:12px}
+
+    /* v21: تاب واحد — مجموعات مقفولة */
+    .x-fold{border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden;margin:0}
+    .x-fold>summary{list-style:none;cursor:pointer;padding:13px 14px;display:flex;flex-direction:column;gap:3px;position:relative;padding-left:34px}
+    .x-fold>summary::-webkit-details-marker{display:none}
+    .x-fold>summary::before{content:'\25BE';position:absolute;left:14px;top:12px;color:#5b6b78;font-size:15px}
+    .x-fold[open]>summary::before{content:'\25B4'}
+    .x-fold>summary b{font-size:15px;color:#0f2d44}
+    .x-fold>summary .x-summeta{font-size:12.5px;color:#5b6b78;font-weight:600}
+    .x-foldbody{padding:0 10px 10px;display:flex;flex-direction:column;gap:10px}
+    .x-foldbody>section{border:none;background:transparent;padding:0}
+    .bottom .in{display:flex;gap:8px}
+    .bottom .in button{flex:1;font-size:13.5px;padding:14px 6px;line-height:1.2}
 </style>
 <script src="config.js"></script>
 <script>document.documentElement.setAttribute("dir","rtl");document.documentElement.setAttribute("lang","ar");window.addEventListener('error',function(e){try{var d=document.getElementById('errBanner')||document.createElement('div');d.id='errBanner';d.textContent='JS error: '+(e.message||'')+' @'+(e.lineno||'');(document.body||document.documentElement).appendChild(d);}catch(x){}});</script>
@@ -164,6 +177,7 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
       <p>سيسكو ترانس للوجستيات المتطورة — فرع دمياط</p>
     </div>
     <div class="hdr-btns">
+      <button id="exportExcel" type="button" class="ghost" aria-label="تصدير Excel">تصدير</button>
       <button type="button" id="tabPeriodicLog" class="ghost" aria-label="المحفوظات" title="المحفوظات" aria-pressed="false">المحفوظات</button>
       <button type="button" id="openSettings" class="ghost" aria-label="الإعدادات" title="الإعدادات">⚙ الإعدادات</button>
     </div>
@@ -171,8 +185,8 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
 
   <label id="lUser" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px"><span><strong style="color:var(--ink)">اسم المُعِد</strong> — إلزامي، ويظهر في التقرير</span><input id="user" type="text" autocomplete="name" placeholder="اكتب اسمك"></label>
   <div class="tabs tabs3" role="tablist" aria-label="نوع البيان">
-    <button type="button" id="tabEnd" aria-pressed="true">نهاية الوردية</button>
-    <button type="button" id="tabPeriodic" aria-pressed="false">الدوري</button>
+    <button type="button" id="tabEnd" aria-pressed="true">البيان</button>
+    <button type="button" id="tabPeriodic" aria-pressed="false" hidden>الدوري</button>
     <button type="button" id="tabFinal" aria-pressed="false">النهائي</button>
   </div>
   <div class="tabs entity-tabs" id="entityTabs" role="tablist" aria-label="اختيار المراكب أو المخازن">
@@ -370,9 +384,8 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
 </div>
 
 <div class="bottom"><div class="in">
-  <button id="exportExcel" type="button">تصدير Excel</button>
-  <button type="button" class="primary" id="sendPeriodicFromMain">إرسال كبيان دوري</button>
-  <button class="primary" id="make">إرسال كبيان نهاية الوردية</button>
+  <button type="button" class="primary" id="sendPeriodicFromMain">إرسال بيان دوري</button>
+  <button class="primary" id="make">إرسال نهاية وردية</button>
 </div></div>
 
 <div class="modal" id="modal" hidden="" role="dialog" aria-modal="true" aria-label="صورة البيان">
@@ -1096,7 +1109,7 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
       row.appendChild(b);box.appendChild(row);
     });
   }
-  function renderPeriodic(){
+  function renderPeriodic(){try{if(typeof xMergeLayout==='function'){xMergeLayout();}}catch(e){}
     ensurePeriodic();try{xPHear();}catch(e){}var d=pData(),wh=periodicTarget()==='warehouse';$('pVessel').value=wh?(d.entityName||''):(st.name||'');$('pVessel').parentElement.firstChild.textContent=wh?'اسم المخزن / الساحة':'اسم المركب';$('pVessel').placeholder=wh?'اكتب اسم المخزن أو رقم المخزن':'اسم المركب';$('pClient').value=wh?(d.client||''):(st.client||'');$('pCargo').value=wh?(d.cargo||''):(st.cargo||'');$('pClient').parentElement.hidden=false;$('pCargo').parentElement.hidden=false;$('pVessel').readOnly=!wh;$('pClient').readOnly=!wh;$('pCargo').readOnly=!wh;$('pTargetHint').textContent=wh?'بيان خاص بالمخزن / الساحة فقط. جميع المعدات والنقلات المسجلة تخص المخزن، ولا يوجد اختيار مركب.':('بيانات المركب والوردية والمعدات مشتركة مع نهاية الوردية؛ كل إرسال دوري يحفظ لقطة مستقلة من نفس البيانات — الوردية: '+((st.shift==='ليلي')?'ليلية':'نهارية')+' — '+arDate(st.date||''));$('periodicEquipment').parentElement.setAttribute('aria-label',wh?'معدات المخزن':'معدات المركب');$('periodicEquipment').parentElement.querySelector('h2').textContent=wh?'المعدات العاملة بالمخزن':'المعدات العاملة';$('pTransferCount').parentElement.firstChild.textContent=wh?'عدد النقلات داخل المخزن / الساحة':'عدد النقلات على المركب';$('pTransferCount').placeholder=wh?'اكتب عدد النقلات داخل المخزن':'اكتب عدد النقلات على المركب';$('pTransferCount').parentElement.parentElement.querySelector('.hint').textContent=wh?'سجل إجمالي النقلات التي تمت داخل المخزن أو الساحة خلال هذا التحديث.':'سجل إجمالي النقلات الخاصة بالمركب خلال هذا التحديث.';$('pDate').value=xPDate();$('pNext').value=String(nextPeriodicNumber(d.updates));
     ['pShift','pVessel','pClient','pCargo','pDate','pHolds'].forEach(function(id){$(id).parentElement.hidden=!wh;});
     $('warehouseEquipmentSection').hidden=!wh;
@@ -1480,6 +1493,87 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
   });
   var activeEntityTab='vessel';
   var activeReportTab='end';
+
+  /* ===== v21: تاب واحد للبيان الدوري ونهاية الوردية ===== */
+  var xMergeHome=null;
+  function xMergeLayout(){
+    try{
+      var wh=activeEntityTab==='warehouse';
+      var pp=$('periodicPanel'),ep=$('endPanel');
+      if(!pp||!ep)return;
+      if(!xMergeHome)xMergeHome=pp.parentNode;
+      var head=pp.querySelector('section[aria-label="بيانات البيان الدوري"]');
+      var eqSec=$('eq')?$('eq').closest('section'):null;
+      if(wh){
+        if(pp.parentNode!==xMergeHome)xMergeHome.appendChild(pp);
+        if(head)head.hidden=false;
+        if($('pEqSec')){$('pEqSec').hidden=false;$('pEqSec').style.display='';}
+        ['savePeriodic','sendShiftFromPeriodic'].forEach(function(k){var b=$(k);if(b)b.hidden=false;});
+      }else{
+        if(pp.parentNode!==ep){
+          if(eqSec&&eqSec.parentNode===ep)ep.insertBefore(pp,eqSec.nextSibling);
+          else ep.appendChild(pp);
+        }
+        if(head)head.hidden=true;
+        if($('pEqSec')){$('pEqSec').hidden=true;$('pEqSec').style.display='none';}
+        ['savePeriodic','sendShiftFromPeriodic'].forEach(function(k){var b=$(k);if(b)b.hidden=true;});
+      }
+    }catch(e){}
+  }
+  function xBuildFolds(){
+    try{
+      if(!$('gEndOnly')){
+        var ep=$('endPanel');
+        var stopsSec=ep.querySelector('section[aria-label="التوقفات"]');
+        var laborSec=ep.querySelector('section[aria-label="العمالة"]');
+        var notesSec=ep.querySelector('section[aria-label="البيان"]');
+        if(stopsSec&&laborSec&&notesSec){
+          var d=document.createElement('details');d.id='gEndOnly';d.className='x-fold';
+          var su=document.createElement('summary');
+          su.innerHTML='<b>تفاصيل نهاية الوردية</b><span class="x-summeta" id="gEndMeta">التوقفات والعمالة وملاحظات الوردية</span>';
+          d.appendChild(su);
+          var body=document.createElement('div');body.className='x-foldbody';d.appendChild(body);
+          stopsSec.parentNode.insertBefore(d,stopsSec);
+          var storeSec=document.getElementById('storeSec');
+          if(storeSec&&storeSec.parentNode){body.appendChild(storeSec);}
+          body.appendChild(stopsSec);body.appendChild(laborSec);body.appendChild(notesSec);
+        }
+      }
+      if(!$('gPeriodic')){
+        var pp=$('periodicPanel');
+        var mv=document.getElementById('pMovesSec');
+        var con=pp.querySelector('section[aria-label="المقاولون والقلابات"]');
+        var nt=pp.querySelector('section[aria-label="ملاحظات التحديث الدوري"]');
+        if(mv&&con&&nt){
+          var d2=document.createElement('details');d2.id='gPeriodic';d2.className='x-fold';
+          var su2=document.createElement('summary');
+          su2.innerHTML='<b>تحديث دوري</b><span class="x-summeta" id="gPerMeta">دخول وخروج والمقاولون وملاحظات التحديث</span>';
+          d2.appendChild(su2);
+          var b2=document.createElement('div');b2.className='x-foldbody';d2.appendChild(b2);
+          mv.parentNode.insertBefore(d2,mv);
+          b2.appendChild(mv);b2.appendChild(con);b2.appendChild(nt);
+        }
+      }
+    }catch(e){}
+  }
+  function xFoldMeta(){
+    try{
+      var em=$('gEndMeta');
+      if(em){
+        var stops=(st.stops||[]).filter(function(x){return x&&String(x.equip||'').trim();}).length;
+        var lab=(String(st.laborContractor||'').trim()||num(st.laborCount))?('عمالة '+fmt(num(st.laborCount))):'عمالة 0';
+        em.textContent='توقفات '+fmt(stops)+' · '+lab;
+      }
+      var pm=$('gPerMeta');
+      if(pm){
+        var d=pData();
+        var mv=((d&&d.moves)||[]).filter(function(m){return m&&m.key&&(num(m.count)>0||String(m.plates||'').trim());}).length;
+        var con=(typeof xConSnapshot==='function')?xConSnapshot().length:0;
+        var trips=String((d&&d.transferCount)||'').trim();
+        pm.textContent='حركات '+fmt(mv)+' · مقاولين '+fmt(con)+(trips?(' · نقلات '+fmt(num(trips))):'');
+      }
+    }catch(e){}
+  }
   function xApplyPanels(){
     var wh=activeEntityTab==='warehouse',per=activeReportTab==='periodic',log=activeReportTab==='log',fin=activeReportTab==='final';
     if(fin)return;
@@ -1487,10 +1581,11 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
     $('periodicLogPanel').hidden=!log;
     $('sharedMasterData').hidden=wh||per||log;
     $('endPanel').hidden=wh||per||log;
-    $('periodicPanel').hidden=log||(!per&&!wh);
+    $('periodicPanel').hidden=log;
     if($('operationShiftSection'))$('operationShiftSection').hidden=wh;
     $('make').hidden=wh||per||log;
-    if($('sendPeriodicFromMain'))$('sendPeriodicFromMain').hidden=true;
+    if($('sendPeriodicFromMain'))$('sendPeriodicFromMain').hidden=false;
+    xMergeLayout();xFoldMeta();
   }
   function setEntityTab(which){
     if(activeReportTab==='final'){try{xHideFinal();}catch(e){}}
@@ -1508,7 +1603,7 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
     renderPeriodic();
   }
   function showPeriodicLog(){setReportTab('log');}
-  function setTab(which){setReportTab(which==='final'?'final':(which==='log'?'log':(which==='periodic'?'periodic':'end')));}
+  function setTab(which){setReportTab(which==='final'?'final':(which==='log'?'log':'end'));}
   function setReportTab(which){
     if(which==='final'){xSetFinal();return;}
     if($('periodicPanel')&&!$('periodicPanel').hidden)xCloseInlinePeriodicEditor();
@@ -2409,7 +2504,18 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
       var ab=xEl('button','','+ إضافة مقاول نقل');ab.type='button';ab.addEventListener('click',function(){c.haulers.push({type:xL('haulerTypes')[0],typeOther:'',name:'',count:''});save();rerender();});card.appendChild(ab);
     }
     var del=xEl('button','danger ghost','حذف هذه البضاعة');del.type='button';del.addEventListener('click',function(){askConfirm('حذف قسم البضاعة «'+(c.cargo||c.client||(i+1))+'»؟',function(){ctx.arr.splice(i,1);save();rerender();ctx.onChange();});});if(!ctx.single)card.appendChild(del);
-    upd();return card;
+    upd();
+    try{
+      var fold=xEl('details','x-fold x-cargo');
+      var sm=xEl('summary','x-sumtitle');
+      var ti=xEl('b','','بضاعة '+(i+1));
+      var me=xEl('span','x-summeta','');
+      me.textContent=[c.client,c.cargo].filter(Boolean).join(' / ')+' — يومي '+fmt(num(c.daily))+' / إجمالي '+fmt(num(c.total))+(num(c.planned)?(' من '+fmt(num(c.planned))+' طن'):'');
+      sm.appendChild(ti);sm.appendChild(me);fold.appendChild(sm);
+      var bd=xEl('div','x-foldbody');bd.appendChild(card);fold.appendChild(bd);
+      card.style.border='none';card.style.background='transparent';card.style.padding='0';
+      return fold;
+    }catch(e){return card;}
   }
   function xRenderCargoes(){try{xRenderCargoes0();}finally{try{renderEq();}catch(e){}}}
   function xRenderCargoes0(){
@@ -2985,6 +3091,7 @@ button.primary{background:#c8541a;border-color:#c8541a;color:#fff}
 
   load();xInit();
   try{var tsec=$('pTransferCount').closest('section'),qsec=document.querySelector('#endPanel section[aria-label="الكميات"]');if(tsec&&qsec)qsec.parentNode.insertBefore(tsec,qsec);}catch(e){}
+  try{xBuildFolds();xMergeLayout();xFoldMeta();}catch(e){}
   if(st.id&&store.vessels[st.id]&&store.example!==false&&st.name==='MV EXAMPLE')st.isExample=true;
   renderAll();
   setEntityTab('vessel');
